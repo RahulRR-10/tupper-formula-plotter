@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tupper's Formula — Text Plotter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper: #0d1a2b;
+    --paper-deep: #0a1522;
+    --grid-line: #1b3350;
+    --ink: #eaf2ff;
+    --ink-dim: #82a2c4;
+    --ink-faint: #4d6685;
+    --amber: #ffb454;
+    --amber-dim: #8a6a3d;
+    --cyan: #6fe3d0;
+    --panel-border: #24405f;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+
+  body{
+    background:
+      repeating-linear-gradient(0deg, var(--grid-line) 0px, var(--grid-line) 1px, transparent 1px, transparent 32px),
+      repeating-linear-gradient(90deg, var(--grid-line) 0px, var(--grid-line) 1px, transparent 1px, transparent 32px),
+      var(--paper);
+    color: var(--ink);
+    font-family: 'IBM Plex Mono', monospace;
+    min-height: 100vh;
+    padding: 40px 20px 80px;
+  }
+
+  .wrap{ max-width: 920px; margin: 0 auto; }
+
+  /* ---------- Header / title block ---------- */
+  header{
+    border-bottom: 1px solid var(--panel-border);
+    padding-bottom: 22px;
+    margin-bottom: 34px;
+    display:flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .eyebrow{
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    color: var(--amber);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  h1{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: clamp(28px, 4.5vw, 42px);
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .subtitle{
+    color: var(--ink-dim);
+    font-size: 13px;
+    max-width: 380px;
+    line-height: 1.5;
+  }
+  .stamp{
+    border: 1px solid var(--panel-border);
+    padding: 8px 12px;
+    font-size: 10.5px;
+    color: var(--ink-faint);
+    letter-spacing: 0.08em;
+    text-align: right;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .stamp b{ color: var(--ink-dim); }
+
+  /* ---------- Control panel ---------- */
+  .controls{
+    display:flex;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  input[type=text]{
+    flex: 1 1 320px;
+    background: var(--paper-deep);
+    border: 1px solid var(--panel-border);
+    color: var(--ink);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 15px;
+    padding: 13px 14px;
+    outline: none;
+  }
+  input[type=text]:focus{
+    border-color: var(--amber);
+  }
+  input[type=text]::placeholder{ color: var(--ink-faint); }
+
+  button.plot-btn{
+    background: var(--amber);
+    color: #1a1200;
+    border: none;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0 26px;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.05s ease;
+  }
+  button.plot-btn:hover{ background: #ffc478; }
+  button.plot-btn:active{ transform: translateY(1px); }
+  button.plot-btn:focus-visible{ outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.plot-btn:disabled{ background: var(--ink-faint); cursor: not-allowed; color: var(--paper-deep); }
+
+  .hint{ font-size: 11.5px; color: var(--ink-faint); margin-bottom: 30px; min-height: 16px; }
+  .hint.warn{ color: var(--amber); }
+
+  /* ---------- Figures (bitmap panels) ---------- */
+  .figures{
+    display:flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .figure{
+    border: 1px solid var(--panel-border);
+    background: var(--paper-deep);
+  }
+  .figure-label{
+    display:flex;
+    justify-content: space-between;
+    padding: 10px 14px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    border-bottom: 1px solid var(--panel-border);
+  }
+  .figure-label span:last-child{ color: var(--ink-faint); text-transform: none; letter-spacing: 0; }
+  .canvas-scroll{
+    overflow-x: auto;
+    padding: 18px 14px;
+    display:flex;
+    align-items:center;
+    min-height: 90px;
+  }
+  canvas{ image-rendering: pixelated; display:block; }
+
+  /* ---------- Ticker (the number flowing between figures) ---------- */
+  .ticker-band{
+    border-left: 1px solid var(--panel-border);
+    border-right: 1px solid var(--panel-border);
+    background: var(--paper);
+    height: 34px;
+    display:flex;
+    align-items:center;
+    overflow: hidden;
+    position: relative;
+  }
+  .ticker-band::before{
+    content: "";
+    position:absolute; left:0; top:0; bottom:0; width:40px;
+    background: linear-gradient(90deg, var(--paper), transparent);
+    z-index: 2;
+  }
+  .ticker-band::after{
+    content: "";
+    position:absolute; right:0; top:0; bottom:0; width:40px;
+    background: linear-gradient(270deg, var(--paper), transparent);
+    z-index: 2;
+  }
+  .ticker-track{
+    display:inline-flex;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--ink-faint);
+    letter-spacing: 0.05em;
+    animation: scroll-left 22s linear infinite;
+    padding-left: 100%;
+  }
+  .ticker-track span{ color: var(--cyan); margin: 0 3px; }
+  @keyframes scroll-left{
+    from{ transform: translateX(0); }
+    to{ transform: translateX(-100%); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .ticker-track{ animation: none; }
+  }
+
+  /* ---------- k display ---------- */
+  .k-block{
+    border: 1px solid var(--panel-border);
+    border-top: none;
+    background: var(--paper-deep);
+    padding: 16px 14px;
+  }
+  .k-row{
+    display:flex;
+    justify-content: space-between;
+    align-items:center;
+    margin-bottom: 8px;
+  }
+  .k-row .label{ font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-dim); }
+  .copy-btn{
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--ink-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+    padding: 5px 10px;
+    cursor: pointer;
+  }
+  .copy-btn:hover{ border-color: var(--cyan); color: var(--cyan); }
+  .k-value{
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--ink-faint);
+    word-break: break-all;
+    max-height: 90px;
+    overflow-y: auto;
+  }
+  .k-value b{ color: var(--amber); font-weight: 600; }
+  .bounds{ margin-top: 10px; font-size: 11.5px; color: var(--ink-dim); }
+  .bounds code{ color: var(--cyan); }
+
+  /* ---------- Explanation ---------- */
+  details{
+    margin-top: 26px;
+    border: 1px solid var(--panel-border);
+    background: var(--paper-deep);
+  }
+  summary{
+    padding: 14px 16px;
+    cursor: pointer;
+    font-size: 12.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    list-style: none;
+  }
+  summary::-webkit-details-marker{ display:none; }
+  summary::before{ content: "+ "; color: var(--amber); }
+  details[open] summary::before{ content: "− "; }
+  .details-body{ padding: 4px 18px 22px; font-size: 13px; line-height: 1.7; color: var(--ink-dim); }
+  .details-body p{ margin-bottom: 14px; }
+  .formula-box{
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--paper);
+    border: 1px solid var(--panel-border);
+    padding: 14px 16px;
+    color: var(--cyan);
+    font-size: 13px;
+    margin: 14px 0;
+    overflow-x: auto;
+  }
+  .code-box{
+    position: relative;
+    background: var(--paper);
+    border: 1px solid var(--panel-border);
+    padding: 14px 16px;
+    font-size: 12px;
+    color: var(--ink);
+    margin: 14px 0;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .code-box .copy-btn{ position:absolute; top: 8px; right: 8px; }
+
+  footer{ margin-top: 40px; font-size: 11px; color: var(--ink-faint); text-align:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="eyebrow">Fig. self — a formula that draws itself</div>
+      <h1>Plot any text<br>as a number</h1>
+      <p class="subtitle">Type a message. It becomes a bitmap, the bitmap becomes one enormous integer, and that integer — plugged back into Tupper's inequality — draws the message right back.</p>
+    </div>
+    <div class="stamp">
+      GRID HEIGHT: <b>17</b><br>
+      ENCODING: <b>bit per pixel</b><br>
+      ARITHMETIC: <b>exact / BigInt</b>
+    </div>
+  </header>
+
+  <div class="controls">
+    <input type="text" id="textInput" placeholder="Type something… e.g. HELLO WORLD" maxlength="60" value="TUPPER">
+    <button class="plot-btn" id="plotBtn">Plot it</button>
+  </div>
+  <div class="hint" id="hint">Press "Plot it" — or Enter — to encode your text into k.</div>
+
+  <div class="figures">
+    <div class="figure">
+      <div class="figure-label"><span>Fig. 01 — your text as a 17-row bitmap</span><span id="dimLabel1"></span></div>
+      <div class="canvas-scroll"><canvas id="canvasInput"></canvas></div>
+    </div>
+
+    <div class="ticker-band"><div class="ticker-track" id="tickerTrack">encoding…</div></div>
+
+    <div class="figure">
+      <div class="figure-label"><span>Fig. 02 — what the formula plots for k ≤ y ≤ k+16</span><span id="dimLabel2"></span></div>
+      <div class="canvas-scroll"><canvas id="canvasOutput"></canvas></div>
+    </div>
+
+    <div class="k-block">
+      <div class="k-row">
+        <span class="label">k (the number to plot)</span>
+        <button class="copy-btn" id="copyK">copy k</button>
+      </div>
+      <div class="k-value" id="kValue">—</div>
+      <div class="bounds" id="bounds"></div>
+    </div>
+  </div>
+
+  <details>
+    <summary>How this actually works</summary>
+    <div class="details-body">
+      <p>Tupper's self-referential formula is a single inequality. Whether a point (x, y) is shaded depends only on this:</p>
+      <div class="formula-box">1/2 &lt; ⌊ mod( ⌊y/17⌋ · 2^(−17⌊x⌋ − mod(⌊y⌋, 17)), 2 ) ⌋</div>
+      <p>Plotted over 0 ≤ x ≤ width and k ≤ y ≤ k+16 for the right constant k, this reproduces any 17-pixel-tall image — including this k's own image. That's not magic: k is <i>built</i> from the image. Split k into 17 rows (mod 17 picks the row inside the band, the rest of y selects which "band" — i.e. which giant number N = k/17 — you're in). Bit number (17·x + row) of N is 1 exactly where that pixel is dark. So the inequality above is just an elaborate way of asking "read bit (17x+row) of N" — and any image can be encoded that way by construction.</p>
+      <p>Standard calculators like Desmos or GeoGebra evaluate in floating point, so a k with thousands of digits simply overflows — the formula needs exact, arbitrary-precision arithmetic to mean anything. This page does the real integer math with JavaScript's BigInt, so Fig. 02 above is a genuine evaluation of the inequality, not a copy of Fig. 01.</p>
+      <p>Want to see it plotted properly, in a tool built for arbitrary precision? This Wolfram Language snippet reproduces it, with your current k substituted in:</p>
+      <div class="code-box">
+        <button class="copy-btn" id="copyCode">copy</button>
+        <span id="wolframCode">k = 0;
+RegionPlot[
+  1/2 &lt; Mod[Floor[y/17] * 2^(-17*Floor[x] - Mod[Floor[y], 17]), 2],
+  {x, 0, 10}, {y, k, k + 17},
+  PlotPoints -&gt; 50]</span>
+      </div>
+    </div>
+  </details>
+
+  <footer>k grows by 17 bits per column — long messages produce genuinely huge numbers.</footer>
+</div>
+
+<script>
+const ROWS = 17;
+const CELL = 6; // px per bitmap cell on screen
+
+const textInput = document.getElementById('textInput');
+const plotBtn = document.getElementById('plotBtn');
+const hint = document.getElementById('hint');
+const canvasInput = document.getElementById('canvasInput');
+const canvasOutput = document.getElementById('canvasOutput');
+const dimLabel1 = document.getElementById('dimLabel1');
+const dimLabel2 = document.getElementById('dimLabel2');
+const kValueEl = document.getElementById('kValue');
+const boundsEl = document.getElementById('bounds');
+const tickerTrack = document.getElementById('tickerTrack');
+const wolframCode = document.getElementById('wolframCode');
+
+function textToBitmap(text){
+  const fontPx = 15;
+  const meas = document.createElement('canvas').getContext('2d');
+  meas.font = `bold ${fontPx}px monospace`;
+  const textWidth = Math.ceil(meas.measureText(text).width);
+  const width = Math.max(textWidth + 4, 4);
+
+  const c = document.createElement('canvas');
+  c.width = width; c.height = ROWS;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, ROWS);
+  ctx.fillStyle = '#000000';
+  ctx.font = `bold ${fontPx}px monospace`;
+  ctx.textBaseline = 'top';
+  ctx.fillText(text, 2, 0);
+
+  const data = ctx.getImageData(0, 0, width, ROWS).data;
+  const bitmap = []; // bitmap[rowTop][x], rowTop=0 is visual top
+  for(let y=0; y<ROWS; y++){
+    const row = [];
+    for(let x=0; x<width; x++){
+      const idx = (y*width + x) * 4;
+      const lum = (data[idx] + data[idx+1] + data[idx+2]) / 3;
+      row.push((data[idx+3] > 50 && lum < 140) ? 1 : 0);
+    }
+    bitmap.push(row);
+  }
+  return { bitmap, width };
+}
+
+// Encode: bottom-origin row r = ROWS-1-rowTop. Bit index = 17*x + r.
+function bitmapToN(bitmap, width){
+  let N = 0n;
+  for(let x=0; x<width; x++){
+    for(let rowTop=0; rowTop<ROWS; rowTop++){
+      if(bitmap[rowTop][x]){
+        const r = ROWS - 1 - rowTop;
+        N |= (1n << BigInt(17*x + r));
+      }
+    }
+  }
+  return N;
+}
+
+// Decode: literally re-derive the bitmap from N via the same bit extraction
+// the inequality reduces to, as an exact stand-in for evaluating the formula.
+function nToBitmap(N, width){
+  const bitmap = [];
+  for(let rowTop=0; rowTop<ROWS; rowTop++) bitmap.push(new Array(width).fill(0));
+  for(let x=0; x<width; x++){
+    for(let r=0; r<ROWS; r++){
+      const bit = (N >> BigInt(17*x + r)) & 1n;
+      if(bit === 1n){
+        bitmap[ROWS - 1 - r][x] = 1;
+      }
+    }
+  }
+  return bitmap;
+}
+
+function drawBitmap(canvas, bitmap, width, colorOn, colorOff, animate){
+  canvas.width = width * CELL;
+  canvas.height = ROWS * CELL;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = colorOff;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const paintColumn = (x) => {
+    for(let y=0; y<ROWS; y++){
+      if(bitmap[y][x]){
+        ctx.fillStyle = colorOn;
+        ctx.fillRect(x*CELL, y*CELL, CELL, CELL);
+      }
+    }
+  };
+
+  if(!animate){
+    for(let x=0; x<width; x++) paintColumn(x);
+    return;
+  }
+  const totalFrames = 40;
+  const colsPerFrame = Math.max(1, Math.ceil(width / totalFrames));
+  let x = 0;
+  function step(){
+    for(let i=0; i<colsPerFrame && x<width; i++, x++) paintColumn(x);
+    if(x < width) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+function formatK(nStr){
+  // group into 5-digit clusters for readability, wrap first few + last few
+  if(nStr.length <= 60) return nStr;
+  const head = nStr.slice(0, 24);
+  const tail = nStr.slice(-24);
+  return `${head}<b>…</b>${tail}  <span style="color:var(--ink-faint)">(${nStr.length} digits total, click to expand)</span>`;
+}
+
+let expanded = false;
+kValueEl.addEventListener('click', () => {
+  if(!kValueEl.dataset.full) return;
+  expanded = !expanded;
+  kValueEl.innerHTML = expanded ? kValueEl.dataset.full : formatK(kValueEl.dataset.full);
+});
+
+function plot(){
+  const text = textInput.value;
+  if(!text.trim()){
+    hint.textContent = 'Type something first.';
+    hint.className = 'hint warn';
+    return;
+  }
+
+  const { bitmap, width } = textToBitmap(text);
+  const N = bitmapToN(bitmap, width);
+  const k = N * 17n;
+  const kStr = k.toString();
+
+  dimLabel1.textContent = `${width} × 17 px`;
+  dimLabel2.textContent = `x: 0…${width}`;
+
+  drawBitmap(canvasInput, bitmap, width, '#ffb454', '#0a1522', false);
+
+  const reconstructed = nToBitmap(N, width);
+  drawBitmap(canvasOutput, reconstructed, width, '#6fe3d0', '#0a1522', true);
+
+  kValueEl.dataset.full = kStr;
+  expanded = false;
+  kValueEl.innerHTML = formatK(kStr);
+
+  boundsEl.innerHTML = `Plot region: <code>0 ≤ x ≤ ${width}</code>, <code>k ≤ y ≤ k + 17</code>`;
+
+  const tickerDigits = kStr.length > 400 ? kStr.slice(0, 400) + '…' : kStr;
+  tickerTrack.innerHTML = `N = <span>${(N.toString().length)}</span>-digit integer &nbsp;·&nbsp; k = 17·N = <span>${tickerDigits}</span>`;
+
+  wolframCode.textContent = `k = ${kStr};
+RegionPlot[
+  1/2 < Mod[Floor[y/17] * 2^(-17*Floor[x] - Mod[Floor[y], 17]), 2],
+  {x, 0, ${width}}, {y, k, k + 17},
+  PlotPoints -> 200]`;
+
+  if(width > 260){
+    hint.textContent = `k has ${kStr.length} digits — long text makes for a genuinely enormous number.`;
+    hint.className = 'hint warn';
+  } else {
+    hint.textContent = `k has ${kStr.length} digits. Fig. 01 and Fig. 02 should match exactly — that's the formula working.`;
+    hint.className = 'hint';
+  }
+}
+
+document.getElementById('copyK').addEventListener('click', async () => {
+  const full = kValueEl.dataset.full;
+  if(!full) return;
+  await navigator.clipboard.writeText(full);
+  const btn = document.getElementById('copyK');
+  const original = btn.textContent;
+  btn.textContent = 'copied';
+  setTimeout(() => btn.textContent = original, 1200);
+});
+
+document.getElementById('copyCode').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(wolframCode.textContent);
+  const btn = document.getElementById('copyCode');
+  const original = btn.textContent;
+  btn.textContent = 'copied';
+  setTimeout(() => btn.textContent = original, 1200);
+});
+
+plotBtn.addEventListener('click', plot);
+textInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') plot(); });
+
+plot();
+</script>
+</body>
+</html>
